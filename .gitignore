@@ -1,0 +1,5 @@
+build/
+*.vcd
+*.fst
+__pycache__/
+rtl/tanh_lut.sv
