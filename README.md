@@ -1,0 +1,95 @@
+# pbit-rtl
+
+[![ci](https://github.com/aysel-elsh/pbit-rtl/actions/workflows/ci.yml/badge.svg)](https://github.com/aysel-elsh/pbit-rtl/actions/workflows/ci.yml)
+
+Synthesizable **SystemVerilog p-bits** (probabilistic bits) and a coupled p-bit network that samples a Boltzmann distribution in hardware. Includes self-checking testbenches, Verilator lint, Yosys synthesis, and CI.
+
+The demo: a 3-p-bit network wired as an **invertible AND gate**. It computes `C = A AND B` forwards, and when you clamp the output it runs *backwards* and infers the inputs.
+
+## Why p-bits
+
+A p-bit is a bit that flips randomly, biased by its input:
+
+```
+m = sgn( tanh(I) - r ),   r ~ Uniform(-1, 1)      =>   E[m] = tanh(I)
+```
+
+Wire many together with weights `J` and biases `h` and the network naturally spends most of its time in low-energy states of
+
+```
+E(m) = -( sum_{i<j} J_ij m_i m_j  +  sum_i h_i m_i )
+```
+
+That makes it a native sampler for Ising / Boltzmann-machine problems (optimization, probabilistic inference, generative models) using a comparator, a small LUT and an RNG instead of floating-point matrix math. This repo is the RTL side of my low-power AI hardware research at the FAU AI Sandbox; [pbit-energy-bench](https://github.com/aysel-elsh/pbit-energy-bench) is the software/energy-measurement side.
+
+## Architecture
+
+```
+            config port (J, h)            beta (Q4.4)
+                   |                          |
+   m[N-1:0] --> [ local field  I_idx = beta*(h_idx + sum_j J_idx,j m_j) ] --saturate--> Q3.5
+                                                                                     |
+                                                                              [ tanh LUT ] -> Q1.15
+                                                                                     |
+   lfsr32 (xorshift) -- upper 16 bits ------------------------------------> [  t > r ? ]
+                                                                                     |
+                                     clamp_en / clamp_val ---> [ mux ] ---> m[idx] (registered)
+   idx: round-robin counter (sequential Gibbs update, one p-bit per cycle)
+```
+
+| Module | What it does |
+|---|---|
+| `rtl/lfsr32.sv` | 32-bit xorshift RNG, full period, can't lock up at zero |
+| `rtl/tanh_lut.sv` | 256-entry tanh table, Q3.5 in, Q1.15 out (generated at build time by `scripts/gen_tanh_lut.py`) |
+| `rtl/pbit.sv` | Standalone p-bit cell |
+| `rtl/pbit_network.sv` | N coupled p-bits: config registers, local-field accumulator with saturation, shared tanh + comparator, clamping, sweep-done pulse |
+
+**Design choices**
+- **Sequential (Gibbs) update.** Coupled p-bits that flip on the same cycle stop sampling the right distribution. Updating one per cycle keeps it correct and lets every p-bit share one LUT, one comparator and one RNG. A graph-colored parallel update is the next step for speed.
+- **Fixed point everywhere.** Weights/biases are signed 8-bit integers, `beta` is Q4.4, the field is saturated to Q3.5, `tanh` is Q1.15. No multipliers per p-bit except the single `beta` scale.
+- **Clamping** turns the sampler into an inference engine: fix any subset of bits and the rest settle on consistent values.
+
+## Results (Icarus Verilog simulation)
+
+**Single p-bit, 20,000 samples per point** — measured `<m>` tracks `tanh(I)` within 0.011 everywhere:
+
+| I | -2.0 | -1.0 | -0.5 | 0.0 | +0.5 | +1.0 | +2.0 |
+|---|---|---|---|---|---|---|---|
+| measured `<m>` | -0.960 | -0.766 | -0.470 | -0.006 | +0.472 | +0.761 | +0.964 |
+| tanh(I) | -0.964 | -0.762 | -0.462 | 0.000 | +0.462 | +0.762 | +0.964 |
+
+**Invertible AND gate** (`J_AB=-1, J_AC=J_BC=+2, h_A=h_B=+1, h_C=-2`, beta = 1.0, 20,000 sweeps)
+
+| Mode | Result |
+|---|---|
+| Free run | 98.7% of time in the 4 valid truth-table rows (each ~25%) |
+| Clamp C = +1 (backwards) | infers A = B = +1 in **96.3%** of sweeps |
+| Clamp A = +1, B = -1 (forwards) | infers C = -1 in **98.1%** of sweeps |
+
+**RNG:** mean of the signed output 0.0003 (ideal 0), chi-squared 11.2 over 16 bins (critical value at p = 0.001 is 37.7).
+
+**Synthesis (Yosys, generic gates, N = 3):** 1,696 cells including 134 flip-flops.
+
+## Run it
+
+```bash
+sudo apt-get install iverilog verilator yosys
+make lint     # Verilator -Wall, zero warnings
+make test     # all self-checking testbenches, prints PASS/FAIL
+make synth    # gate count in build/synth_stats.txt
+```
+
+## Roadmap
+
+- [ ] Graph-colored parallel update (all p-bits of one color flip per cycle)
+- [ ] Per-p-bit RNG lanes and an RNG-quality study (LFSR vs xorshift vs ring oscillators)
+- [ ] FPGA bring-up with a UART config/readout interface
+- [ ] Bigger demos: 4-bit invertible multiplier (factoring by clamping the product), Max-Cut
+- [ ] Waveform screenshots and a timing report
+
+## References
+
+- K. Y. Camsari, R. Faria, B. M. Sutton, S. Datta, "Stochastic p-bits for invertible logic," *Physical Review X* 7, 031014 (2017).
+- G. Marsaglia, "Xorshift RNGs," *Journal of Statistical Software* 8(14) (2003).
+
+MIT licensed. Issues and PRs welcome.
