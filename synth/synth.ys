@@ -1,0 +1,7 @@
+# Generic gate-level synthesis to get a technology-independent size estimate.
+read_verilog -sv rtl/tanh_lut.sv rtl/lfsr32.sv rtl/pbit.sv rtl/pbit_network.sv
+chparam -set N 3 pbit_network
+synth -top pbit_network -flatten
+abc -g AND,NAND,OR,NOR,XOR,XNOR,MUX
+opt_clean
+tee -o build/synth_stats.txt stat
