@@ -70,7 +70,6 @@ module tb_maxcut;
     real mean_cut [0:3];
     real frac_opt [0:3];
     int  n_opt    [0:3];
-    int  betas    [0:3];
 
     initial begin
         // Petersen graph: outer 5-cycle, 5 spokes, inner pentagram.
@@ -87,12 +86,11 @@ module tb_maxcut;
             wr(eb[e]*N + ea[e], -1);
         end
 
-        betas = '{4, 8, 16, 32};                    // Q4.4: 0.25, 0.5, 1.0, 2.0
         $display("Max-Cut on the Petersen graph (max cut = %0d of %0d edges, random split = 7.5)",
                  MAXCUT, NE);
         $display("   beta   mean cut   at max cut   optimal states seen");
         for (int b = 0; b < 4; b++) begin
-            beta = betas[b][7:0];
+            beta = 8'd4 << b;                       // Q4.4: 0.25, 0.5, 1.0, 2.0
             sample(SWEEPS);
             mean_cut[b] = 0;
             for (int k = 0; k <= NE; k++) mean_cut[b] += k * cut_hist[k];
@@ -101,7 +99,7 @@ module tb_maxcut;
             n_opt[b] = 0;
             for (int k = 0; k < (1<<N); k++) n_opt[b] += opt_seen[k];
             $display("   %4.2f   %8.2f   %10.3f   %0d / 10",
-                     betas[b] / 16.0, mean_cut[b], frac_opt[b], n_opt[b]);
+                     beta / 16.0, mean_cut[b], frac_opt[b], n_opt[b]);
             for (int k = MAXCUT + 1; k <= NE; k++)
                 if (cut_hist[k] != 0) begin errors++; $display("FAIL: cut %0d is above the maximum", k); end
             if (b > 0 && mean_cut[b] <= mean_cut[b-1]) begin
