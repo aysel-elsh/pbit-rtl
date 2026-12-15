@@ -66,6 +66,18 @@ That makes it a native sampler for Ising / Boltzmann-machine problems (optimizat
 | Clamp C = +1 (backwards) | infers A = B = +1 in **96.3%** of sweeps |
 | Clamp A = +1, B = -1 (forwards) | infers C = -1 in **98.1%** of sweeps |
 
+**Max-Cut on the Petersen graph** (10 p-bits, 15 edges, every edge `J = -1`, 20,000 sweeps per beta)
+
+With antiferromagnetic couplings the Ising energy is `E = |edges| - 2 * cut`, so the ground states are exactly the maximum cuts. The Petersen graph isn't bipartite: the best split cuts 12 of its 15 edges (10 of the 1,024 states do it), and a random split cuts 7.5.
+
+| beta | 0.25 | 0.5 | 1.0 | 2.0 |
+|---|---|---|---|---|
+| mean cut | 9.25 | 10.40 | 11.34 | 11.89 |
+| sweeps on a max cut | 5.8% | 16.8% | 48.2% | **89.8%** |
+| optimal states visited | 10 / 10 | 10 / 10 | 10 / 10 | 10 / 10 |
+
+Turning beta up is the hardware version of annealing: the same weights, a colder sampler, more time on the best answers. It keeps moving between all 10 optima instead of locking into one.
+
 **RNG:** mean of the signed output 0.0003 (ideal 0), chi-squared 11.2 over 16 bins (critical value at p = 0.001 is 37.7).
 
 **Synthesis (Yosys, generic gates, N = 3):** 1,696 cells including 134 flip-flops.
@@ -84,7 +96,9 @@ make synth    # gate count in build/synth_stats.txt
 - [ ] Graph-colored parallel update (all p-bits of one color flip per cycle)
 - [ ] Per-p-bit RNG lanes and an RNG-quality study (LFSR vs xorshift vs ring oscillators)
 - [ ] FPGA bring-up with a UART config/readout interface
-- [ ] Bigger demos: 4-bit invertible multiplier (factoring by clamping the product), Max-Cut
+- [x] Max-Cut demo (Petersen graph, `tb/tb_maxcut.sv`)
+- [ ] 4-bit invertible multiplier (factoring by clamping the product)
+- [ ] On-chip beta schedule (simulated annealing without the host stepping beta)
 - [ ] Waveform screenshots and a timing report
 
 ## References
