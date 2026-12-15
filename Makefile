@@ -1,5 +1,5 @@
 RTL   := rtl/tanh_lut.sv rtl/lfsr32.sv rtl/pbit.sv rtl/pbit_network.sv
-TESTS := tb_lfsr32 tb_pbit tb_and_gate
+TESTS := tb_lfsr32 tb_pbit tb_and_gate tb_maxcut
 BUILD := build
 
 .PHONY: all lint test synth clean $(TESTS)
