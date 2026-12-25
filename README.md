@@ -90,6 +90,24 @@ The test problem couples every pair of 16 spins with a random `J = +1` or `-1` (
 
 Same hardware, same number of sweeps: warming up slowly finds the best answer far more often than jumping straight to a cold sampler, which freezes into whichever local minimum is nearby. On the easier Petersen Max-Cut problem both reach the optimum about 99.9% of the time, which is why the test uses a spin glass.
 
+**Invertible 2x2-bit multiplier** (`tb/tb_multiplier.sv`, 12 p-bits: 4 AND gates + 2 half adders)
+
+The network is built by adding up the energy of each gate. Clamp the inputs and it multiplies; clamp the product and it **factors**. Gate weights come from integer linear programming, so that a gate's valid truth-table rows are exactly its ground states (AND: the same weights as above, energy gap 4; half adder: no hidden p-bit, weights doubled to a gap of 4). A check of all 4,096 states confirms that the 16 ground states are exactly the 16 rows of the multiplication table.
+
+Each run anneals with `beta_schedule` (beta 0.125 → 2.0, 256 sweeps), then reads the free p-bits:
+
+| Clamp | Result |
+|---|---|
+| p = 3 | 1 × 3 or 3 × 1 in **100%** of 200 anneals (97 / 103) |
+| p = 6 | 2 × 3 or 3 × 2 in **99.5%** (103 / 96) |
+| p = 9 | 3 × 3 in **99.5%** |
+| p = 4 | 2 × 2 in **93.0%** (the hardest case: one answer against 17 states one broken gate away) |
+| a, b (all 16 inputs) | correct product in **93.0%** of anneals on average, 84% for the worst input |
+
+Two things this showed:
+- **The half adder's weight matters.** With the smallest weights (gap 2), clamping p = 4 leaves 11 wrong answers only 2 energy units above the right one. All 11 are local minima, and the network found 2 × 2 only about a third of the time. Doubling the adder weights fixed factoring.
+- **Multiplying is the harder direction.** At beta 2.0 the right product holds 99.7% of the Boltzmann weight, but a network started at random and run at that fixed beta is right only about 65% of the time after 400 sweeps, even in exact floating-point math. It gets stuck in wrong states that need several p-bits to flip together. Annealing brings it to 93%. Stronger adders help factoring but hurt multiplying, so this is a trade-off, not a bug. Parallel tempering or hidden p-bits are the usual fixes.
+
 **RNG:** mean of the signed output 0.0003 (ideal 0), chi-squared 11.2 over 16 bins (critical value at p = 0.001 is 37.7).
 
 **Synthesis (Yosys, generic gates, N = 3):** 1,696 cells including 134 flip-flops.
@@ -109,7 +127,8 @@ make synth    # gate count in build/synth_stats.txt
 - [ ] Per-p-bit RNG lanes and an RNG-quality study (LFSR vs xorshift vs ring oscillators)
 - [ ] FPGA bring-up with a UART config/readout interface
 - [x] Max-Cut demo (Petersen graph, `tb/tb_maxcut.sv`)
-- [ ] 4-bit invertible multiplier (factoring by clamping the product)
+- [x] Invertible 2x2-bit multiplier with a 4-bit product (`tb/tb_multiplier.sv`)
+- [ ] 3x3-bit multiplier, plus parallel tempering for the forward-direction traps
 - [x] On-chip beta schedule (`rtl/beta_schedule.sv`, `tb/tb_anneal.sv`)
 - [ ] Waveform screenshots and a timing report
 
