@@ -1,5 +1,5 @@
-RTL   := rtl/tanh_lut.sv rtl/lfsr32.sv rtl/pbit.sv rtl/pbit_network.sv
-TESTS := tb_lfsr32 tb_pbit tb_and_gate tb_maxcut
+RTL   := rtl/tanh_lut.sv rtl/lfsr32.sv rtl/pbit.sv rtl/pbit_network.sv rtl/beta_schedule.sv
+TESTS := tb_lfsr32 tb_pbit tb_and_gate tb_maxcut tb_anneal
 BUILD := build
 
 .PHONY: all lint test synth clean $(TESTS)
@@ -13,13 +13,18 @@ rtl/tanh_lut.sv: scripts/gen_tanh_lut.py
 lint: rtl/tanh_lut.sv
 	verilator --lint-only -Wall -Wno-DECLFILENAME -Irtl --top-module pbit_network $(RTL)
 	verilator --lint-only -Wall -Wno-DECLFILENAME -Irtl --top-module pbit $(RTL)
+	verilator --lint-only -Wall -Wno-DECLFILENAME -Irtl --top-module beta_schedule $(RTL)
 	@echo "lint clean"
 
 $(BUILD):
 	mkdir -p $(BUILD)
 
-$(TESTS): rtl/tanh_lut.sv | $(BUILD)
-	iverilog -g2012 -Wall -o $(BUILD)/$@.vvp $(RTL) tb/$@.sv
+# the spin-glass instance for tb_anneal is generated too
+tb/sk16.svh: scripts/gen_sk16.py
+	python3 scripts/gen_sk16.py
+
+$(TESTS): rtl/tanh_lut.sv tb/sk16.svh | $(BUILD)
+	iverilog -g2012 -Wall -Itb -o $(BUILD)/$@.vvp $(RTL) tb/$@.sv
 	vvp -n $(BUILD)/$@.vvp | tee $(BUILD)/$@.log
 	@grep -q "^PASS $@" $(BUILD)/$@.log
 
@@ -31,4 +36,4 @@ synth: rtl/tanh_lut.sv | $(BUILD)
 	@echo "see build/synth_stats.txt"
 
 clean:
-	rm -rf $(BUILD) rtl/tanh_lut.sv
+	rm -rf $(BUILD) rtl/tanh_lut.sv tb/sk16.svh

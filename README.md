@@ -43,6 +43,7 @@ That makes it a native sampler for Ising / Boltzmann-machine problems (optimizat
 | `rtl/tanh_lut.sv` | 256-entry tanh table, Q3.5 in, Q1.15 out (generated at build time by `scripts/gen_tanh_lut.py`) |
 | `rtl/pbit.sv` | Standalone p-bit cell |
 | `rtl/pbit_network.sv` | N coupled p-bits: config registers, local-field accumulator with saturation, shared tanh + comparator, clamping, sweep-done pulse |
+| `rtl/beta_schedule.sv` | On-chip annealing: ramps `beta` from a start to an end value, a set number of sweeps per step, then restarts hot. No host in the loop |
 
 **Design choices**
 - **Sequential (Gibbs) update.** Coupled p-bits that flip on the same cycle stop sampling the right distribution. Updating one per cycle keeps it correct and lets every p-bit share one LUT, one comparator and one RNG. A graph-colored parallel update is the next step for speed.
@@ -78,6 +79,17 @@ With antiferromagnetic couplings the Ising energy is `E = |edges| - 2 * cut`, so
 
 Turning beta up is the hardware version of annealing: the same weights, a colder sampler, more time on the best answers. It keeps moving between all 10 optima instead of locking into one.
 
+**On-chip annealing** (`rtl/beta_schedule.sv`, 16-p-bit spin glass, 1,000 trials of 32 sweeps each)
+
+The test problem couples every pair of 16 spins with a random `J = +1` or `-1` (seeded, from `scripts/gen_sk16.py`). The couplings contradict each other, so the landscape is full of local minima. The exact ground state (E = -44, 2 states) comes from brute force over all 65,536 states.
+
+| 32 sweeps of | ended on the ground state | mean final energy |
+|---|---|---|
+| anneal: beta 0.25 → 4.0 in 16 steps, run by the hardware schedule | **91.9%** | -43.38 |
+| quench: one random sweep, then 31 sweeps at beta 4.0 | 64.0% | -40.91 |
+
+Same hardware, same number of sweeps: warming up slowly finds the best answer far more often than jumping straight to a cold sampler, which freezes into whichever local minimum is nearby. On the easier Petersen Max-Cut problem both reach the optimum about 99.9% of the time, which is why the test uses a spin glass.
+
 **RNG:** mean of the signed output 0.0003 (ideal 0), chi-squared 11.2 over 16 bins (critical value at p = 0.001 is 37.7).
 
 **Synthesis (Yosys, generic gates, N = 3):** 1,696 cells including 134 flip-flops.
@@ -98,7 +110,7 @@ make synth    # gate count in build/synth_stats.txt
 - [ ] FPGA bring-up with a UART config/readout interface
 - [x] Max-Cut demo (Petersen graph, `tb/tb_maxcut.sv`)
 - [ ] 4-bit invertible multiplier (factoring by clamping the product)
-- [ ] On-chip beta schedule (simulated annealing without the host stepping beta)
+- [x] On-chip beta schedule (`rtl/beta_schedule.sv`, `tb/tb_anneal.sv`)
 - [ ] Waveform screenshots and a timing report
 
 ## References

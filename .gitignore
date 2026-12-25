@@ -3,3 +3,4 @@ build/
 *.fst
 __pycache__/
 rtl/tanh_lut.sv
+tb/sk16.svh
